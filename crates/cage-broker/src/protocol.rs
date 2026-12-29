@@ -160,4 +160,20 @@ mod tests {
             other => panic!("expected Invoke, got {other:?}"),
         }
     }
+
+    // Regression (RUSTSEC-2026-0650): with serde_json's `raw_value` feature on, a
+    // body key named `$serde_json::private::RawValue` makes the parser parse the
+    // string behind it as JSON again, with a fresh depth limit each time. Before
+    // serde_json 1.0.157 one nested request overflowed the stack and took the
+    // broker down. The body is agent-controlled, so the key must stay plain data.
+    #[test]
+    fn invoke_body_never_reparses_the_raw_value_marker() {
+        let line = r#"{"op":"invoke","token_id":"abc","request_body":{"$serde_json::private::RawValue":"[1]"}}"#;
+        match serde_json::from_str::<Request>(line).expect("invoke must parse") {
+            Request::Invoke { request_body, .. } => {
+                assert_eq!(request_body["$serde_json::private::RawValue"], "[1]");
+            }
+            other => panic!("expected Invoke, got {other:?}"),
+        }
+    }
 }
